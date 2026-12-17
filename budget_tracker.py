@@ -1,8 +1,11 @@
 # MAC 108 Final Project - Freelancer Budget Tracker
 # Author: Jorge Paredes
 #
-# Added fixed categories (tuple), filtering, and sets so the
-# summary never lists the same category or date twice.
+# A command line program that keeps track of income and expenses,
+# and shows the net balance.
+# TODO: currency conversion with an API
+
+from datetime import date
 
 # Tuples are immutable, so nobody can add or change a category
 # while the program is running.
@@ -72,23 +75,134 @@ class BudgetManager:
         return totals
 
 
-# testing the new methods
-manager = BudgetManager()
-manager.add_transaction(Transaction(2500, "Freelance", "income", "2026-12-01"))
-manager.add_transaction(Transaction(1200, "Rent", "expense", "2026-12-01"))
-manager.add_transaction(Transaction(42.5, "Food", "expense", "2026-12-02"))
-manager.add_transaction(Transaction(18, "Food", "expense", "2026-12-02"))
+# ---------- helper functions for the menu ----------
 
-print("Food only:")
-for t in manager.filter_by_category("Food"):
-    print(t)
+def get_amount():
+    """Keeps asking until the user types a positive number."""
+    while True:
+        text = input("Amount: $").strip()
+        try:
+            amount = float(text)
+        except ValueError:
+            print("That's not a number. Try something like 25 or 49.99")
+            continue
+        if amount <= 0:
+            print("Amount has to be more than 0.")
+        else:
+            return round(amount, 2)
 
-print("Categories used:", sorted(manager.get_unique_categories()))
-print("Days with activity:", len(manager.get_active_dates()))
-print("Totals:", manager.get_category_totals())
 
-# this should fail because tuples can't be changed
-try:
-    CATEGORIES[0] = "Travel"
-except TypeError:
-    print("Can't change CATEGORIES, it's a tuple")
+def get_choice_from(options, label):
+    """Shows a numbered list from a tuple and returns the picked item."""
+    for i in range(len(options)):
+        print(f"  {i + 1}. {options[i]}")
+    while True:
+        pick = input(f"Choose a {label} (1-{len(options)}): ").strip()
+        if pick.isdigit() and 1 <= int(pick) <= len(options):
+            return options[int(pick) - 1]
+        print("Invalid choice, pick one of the numbers shown.")
+
+
+def get_date():
+    """Enter = today. Otherwise the date has to look like YYYY-MM-DD."""
+    while True:
+        text = input("Date (YYYY-MM-DD, or press Enter for today): ").strip()
+        if text == "":
+            return str(date.today())
+        parts = text.split("-")
+        if (len(parts) == 3 and len(parts[0]) == 4 and parts[0].isdigit()
+                and parts[1].isdigit() and parts[2].isdigit()
+                and 1 <= int(parts[1]) <= 12 and 1 <= int(parts[2]) <= 31):
+            return text
+        print("Wrong format. Example: 2026-12-14")
+
+
+def log_transaction(manager):
+    print("\n--- Log a New Transaction ---")
+    trans_type = get_choice_from(TRANSACTION_TYPES, "type")
+    category = get_choice_from(CATEGORIES, "category")
+    amount = get_amount()
+    trans_date = get_date()
+
+    new_t = Transaction(amount, category, trans_type, trans_date)
+    manager.add_transaction(new_t)
+    print(f"Saved: {new_t}")
+
+
+def view_transactions(transactions, title):
+    print(f"\n--- {title} ---")
+    if len(transactions) == 0:
+        print("No transactions to show yet.")
+        return
+    print("Date       | Type    | Category      | Amount")
+    print("-" * 48)
+    for t in transactions:
+        print(t)
+    print(f"Total records: {len(transactions)}")
+
+
+def filter_menu(manager):
+    if len(manager.transactions) == 0:
+        print("\nNothing to filter yet. Log a transaction first.")
+        return
+    print("\n--- Filter by Category ---")
+    category = get_choice_from(CATEGORIES, "category")
+    results = manager.filter_by_category(category)
+    view_transactions(results, f"{category} Transactions")
+
+
+def show_balance(manager):
+    income = manager.get_total("income")
+    expenses = manager.get_total("expense")
+    print("\n--- Current Balance ---")
+    print(f"Total income:   ${income:,.2f}")
+    print(f"Total expenses: ${expenses:,.2f}")
+    print(f"Net balance:    ${manager.get_net_balance():,.2f}")
+
+    if len(manager.transactions) == 0:
+        return
+
+    # sorted() turns the set into an alphabetical list
+    totals = manager.get_category_totals()
+    print("\nBy category:")
+    for category in sorted(manager.get_unique_categories()):
+        print(f"  {category:<13} ${totals[category]:,.2f}")
+    print(f"Days with activity: {len(manager.get_active_dates())}")
+
+
+def show_menu():
+    print("\n========= Freelancer Budget Tracker =========")
+    print("1. Log a new transaction")
+    print("2. View all transactions")
+    print("3. Filter transactions by category")
+    print("4. Show net balance")
+    print("5. Convert balance to another currency")
+    print("6. Exit")
+
+
+def main():
+    manager = BudgetManager()
+
+    while True:
+        show_menu()
+        choice = input("Pick an option (1-6): ").strip()
+
+        if choice == "1":
+            log_transaction(manager)
+        elif choice == "2":
+            view_transactions(manager.transactions, "All Transactions")
+        elif choice == "3":
+            filter_menu(manager)
+        elif choice == "4":
+            show_balance(manager)
+        elif choice == "5":
+            print("Currency converter coming soon.")
+        elif choice == "6":
+            print("Goodbye!")
+            break
+        else:
+            print("Invalid option. Please type a number from 1 to 6.")
+
+
+if __name__ == "__main__":
+    main()
