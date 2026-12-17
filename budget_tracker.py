@@ -2,15 +2,19 @@
 # Author: Jorge Paredes
 #
 # A command line program that keeps track of income and expenses,
-# and shows the net balance.
-# TODO: currency conversion with an API
+# shows the net balance, and converts the balance into another
+# currency using live exchange rates from a free public API.
 
 from datetime import date
+
+import requests
 
 # Tuples are immutable, so nobody can add or change a category
 # while the program is running.
 CATEGORIES = ("Food", "Rent", "Freelance", "Utilities", "Entertainment")
 TRANSACTION_TYPES = ("income", "expense")
+
+API_URL = "https://open.er-api.com/v6/latest/"
 
 
 class Transaction:
@@ -170,6 +174,55 @@ def show_balance(manager):
     print(f"Days with activity: {len(manager.get_active_dates())}")
 
 
+def get_exchange_rates(base="USD"):
+    """Calls the API and returns the rates dictionary, or None if it fails."""
+    try:
+        response = requests.get(API_URL + base, timeout=10)
+    except requests.exceptions.RequestException:
+        print("Could not connect to the exchange rate service. "
+              "Check your internet and try again.")
+        return None
+
+    if response.status_code != 200:
+        print(f"The API returned an error (status {response.status_code}).")
+        return None
+
+    try:
+        data = response.json()  # JSON text -> python dictionary
+    except ValueError:
+        print("The API sent back data that isn't valid JSON.")
+        return None
+
+    if data.get("result") != "success":
+        print("The API could not give us rates right now.")
+        return None
+
+    print(f"Rates last updated: {data.get('time_last_update_utc', 'unknown')}")
+    return data["rates"]
+
+
+def convert_balance(manager):
+    print("\n--- Currency Converter ---")
+    balance = manager.get_net_balance()
+    print(f"Your net balance is ${balance:,.2f} USD")
+
+    rates = get_exchange_rates()
+    if rates is None:
+        return
+
+    code = input("Convert to which currency? (ex: EUR, MXN, GBP, JPY): ")
+    code = code.strip().upper()
+    if code == "":
+        print("No currency entered.")
+    elif code not in rates:
+        print(f"'{code}' is not a currency code the API knows.")
+    else:
+        rate = rates[code]
+        converted = balance * rate
+        print(f"1 USD = {rate} {code}")
+        print(f"${balance:,.2f} USD = {converted:,.2f} {code}")
+
+
 def show_menu():
     print("\n========= Freelancer Budget Tracker =========")
     print("1. Log a new transaction")
@@ -196,7 +249,7 @@ def main():
         elif choice == "4":
             show_balance(manager)
         elif choice == "5":
-            print("Currency converter coming soon.")
+            convert_balance(manager)
         elif choice == "6":
             print("Goodbye!")
             break
