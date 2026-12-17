@@ -5,6 +5,7 @@
 # shows the net balance, and converts the balance into another
 # currency using live exchange rates from a free public API.
 
+import json
 from datetime import date
 
 import requests
@@ -15,6 +16,7 @@ CATEGORIES = ("Food", "Rent", "Freelance", "Utilities", "Entertainment")
 TRANSACTION_TYPES = ("income", "expense")
 
 API_URL = "https://open.er-api.com/v6/latest/"
+SAVE_FILE = "transactions.json"
 
 
 class Transaction:
@@ -25,6 +27,15 @@ class Transaction:
         self.category = category
         self.trans_type = trans_type
         self.trans_date = trans_date
+
+    def to_dict(self):
+        # used when saving the records to the json file
+        return {
+            "amount": self.amount,
+            "category": self.category,
+            "type": self.trans_type,
+            "date": self.trans_date,
+        }
 
     def __str__(self):
         return (f"{self.trans_date} | {self.trans_type.capitalize():<7} | "
@@ -77,6 +88,30 @@ class BudgetManager:
         for t in self.transactions:
             totals[t.category] = totals.get(t.category, 0) + t.amount
         return totals
+
+    def save_to_file(self, filename=SAVE_FILE):
+        # turns every object into a dictionary so json can save it
+        records = []
+        for t in self.transactions:
+            records.append(t.to_dict())
+        with open(filename, "w") as file:
+            json.dump(records, file, indent=4)
+
+    def load_from_file(self, filename=SAVE_FILE):
+        try:
+            with open(filename, "r") as file:
+                records = json.load(file)
+        except FileNotFoundError:
+            return 0  # first time running, nothing saved yet
+        except json.JSONDecodeError:
+            print("Warning: save file is damaged, starting with no records.")
+            return 0
+
+        for record in records:
+            t = Transaction(record["amount"], record["category"],
+                            record["type"], record["date"])
+            self.add_transaction(t)
+        return len(records)
 
 
 # ---------- helper functions for the menu ----------
@@ -235,6 +270,9 @@ def show_menu():
 
 def main():
     manager = BudgetManager()
+    loaded = manager.load_from_file()
+    if loaded > 0:
+        print(f"Loaded {loaded} saved transactions.")
 
     while True:
         show_menu()
@@ -251,11 +289,16 @@ def main():
         elif choice == "5":
             convert_balance(manager)
         elif choice == "6":
-            print("Goodbye!")
+            manager.save_to_file()
+            print("Transactions saved. Goodbye!")
             break
         else:
             print("Invalid option. Please type a number from 1 to 6.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        # Ctrl+C closes the program without a scary error message
+        print("\nProgram closed.")
