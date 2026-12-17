@@ -1,8 +1,13 @@
 # MAC 108 Final Project - Freelancer Budget Tracker
 # Author: Jorge Paredes
 #
-# Transaction stores one record. BudgetManager holds all of them
-# in a list and does the totals.
+# Added fixed categories (tuple), filtering, and sets so the
+# summary never lists the same category or date twice.
+
+# Tuples are immutable, so nobody can add or change a category
+# while the program is running.
+CATEGORIES = ("Food", "Rent", "Freelance", "Utilities", "Entertainment")
+TRANSACTION_TYPES = ("income", "expense")
 
 
 class Transaction:
@@ -39,16 +44,51 @@ class BudgetManager:
     def get_net_balance(self):
         return self.get_total("income") - self.get_total("expense")
 
+    def filter_by_category(self, category):
+        results = []
+        for t in self.transactions:
+            if t.category == category:
+                results.append(t)
+        return results
 
-# testing the manager with some fake data
+    def get_unique_categories(self):
+        # a set will automatically ignore duplicates
+        used = set()
+        for t in self.transactions:
+            used.add(t.category)
+        return used
+
+    def get_active_dates(self):
+        dates = set()
+        for t in self.transactions:
+            dates.add(t.trans_date)
+        return dates
+
+    def get_category_totals(self):
+        # adds up how much money went through each category
+        totals = {}
+        for t in self.transactions:
+            totals[t.category] = totals.get(t.category, 0) + t.amount
+        return totals
+
+
+# testing the new methods
 manager = BudgetManager()
 manager.add_transaction(Transaction(2500, "Freelance", "income", "2026-12-01"))
 manager.add_transaction(Transaction(1200, "Rent", "expense", "2026-12-01"))
 manager.add_transaction(Transaction(42.5, "Food", "expense", "2026-12-02"))
+manager.add_transaction(Transaction(18, "Food", "expense", "2026-12-02"))
 
-for t in manager.transactions:
+print("Food only:")
+for t in manager.filter_by_category("Food"):
     print(t)
 
-print("Income:", manager.get_total("income"))
-print("Expenses:", manager.get_total("expense"))
-print("Net balance:", manager.get_net_balance())
+print("Categories used:", sorted(manager.get_unique_categories()))
+print("Days with activity:", len(manager.get_active_dates()))
+print("Totals:", manager.get_category_totals())
+
+# this should fail because tuples can't be changed
+try:
+    CATEGORIES[0] = "Travel"
+except TypeError:
+    print("Can't change CATEGORIES, it's a tuple")
